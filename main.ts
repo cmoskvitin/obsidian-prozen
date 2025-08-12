@@ -1,4 +1,4 @@
-import { App, ItemView, Plugin, PluginSettingTab, Setting, WorkspaceLeaf } from "obsidian";
+import { App, ItemView, Plugin, PluginSettingTab, Setting, WorkspaceLeaf, MarkdownView } from "obsidian";
 
 interface PluginSettings {
 	animationDuration: number,
@@ -8,7 +8,7 @@ interface PluginSettings {
 	forceReadable: boolean,
 	vignetteOpacity: number,
 	vignetteScaleLinear: number,
-	vignetteScaleRadial: number
+	vignetteScaleRadial: number,
 }
 
 const DEFAULT_SETTINGS: PluginSettings = {
@@ -19,7 +19,7 @@ const DEFAULT_SETTINGS: PluginSettings = {
 	forceReadable: true, 
 	vignetteOpacity: 0.75,
 	vignetteScaleLinear: 20,
-	vignetteScaleRadial: 75
+	vignetteScaleRadial: 75,
 }
 
 export default class Prozen extends Plugin {
@@ -47,18 +47,22 @@ export default class Prozen extends Plugin {
 
 	fullscreenMode() {
 		// Use ItemView for multiple view types (previously it was only MarkdownView)
-		const leaf = this.app.workspace.getActiveViewOfType(ItemView).leaf;
+		const activeView = this.app.workspace.getActiveViewOfType(ItemView);
+		if (!activeView) return;
+
+		const leaf = activeView.leaf;
 		if (!leaf) return;
 		// Don't trigger fullscreen mode when current leaf is empty.
 		if(leaf.view.getViewType() === "empty") return;
 
 		const root = document.documentElement
 		root.style.setProperty('--fadeIn-duration', this.settings.animationDuration + 's')
-		root.style.setProperty('--vignette-opacity', this.settings.vignetteOpacity)
+		root.style.setProperty('--vignette-opacity', this.settings.vignetteOpacity + '')
 		root.style.setProperty('--vignette-scale-linear', this.settings.vignetteScaleLinear + '%')
 		root.style.setProperty('--vignette-scale-radial', this.settings.vignetteScaleRadial + '%')
-		
-		const containerEl = leaf.containerEl;
+
+		const containerEl = (leaf as any).containerEl;
+		if (!containerEl) return;
 
 		if (!document.fullscreenElement){
 			containerEl.requestFullscreen();
@@ -75,38 +79,36 @@ export default class Prozen extends Plugin {
 	}
 
 	addStyles(leaf: WorkspaceLeaf) {
-		const viewEl = leaf.view.contentEl
-		const header = leaf.view.headerEl
+		const viewEl = (leaf.view as any).contentEl
+		const header = (leaf.view as any).headerEl
 		const isGraph = leaf.view.getViewType() === "graph"
+		let graphControls: HTMLElement | undefined;
 
-		let graphControls: HTMLElement;
-		if (isGraph) { graphControls = leaf.view.dataEngine.controlsEl}
+		if (isGraph) { graphControls = (leaf.view as any).dataEngine?.controlsEl }
 		if (!this.settings.showScroll){	viewEl.classList.add("noscroll") }
-		if (isGraph && !this.settings.showGraphControls) { graphControls.classList.add("hide") }
+		if (isGraph && !this.settings.showGraphControls && graphControls) { graphControls.classList.add("hide") }
 		isGraph ? viewEl.classList.add("vignette-radial") : viewEl.classList.add("vignette-linear")
-		if (!isGraph && this.settings.forceReadable) { leaf.view.editMode.editorEl.classList.add("is-readable-line-width") }
-
 		
-		viewEl.classList.add("animate")
-		this.settings.showHeader ? header.classList.add("animate") : header.classList.add("hide")
-
+		if (!isGraph && this.settings.forceReadable) { 
+			(leaf.view as any).editMode.editorEl.classList.add("is-readable-line-width") 
+		}
 	}
 
 	removeStyles(leaf: WorkspaceLeaf) {
-		const viewEl = leaf.view.contentEl
-		const header = leaf.view.headerEl
+		const viewEl = (leaf.view as any).contentEl
+		const header = (leaf.view as any).headerEl
 		const isGraph = leaf.view.getViewType() === "graph"
+		let graphControls: HTMLElement | undefined;
 
-		let graphControls: HTMLElement;
 		if (isGraph) {
-			graphControls = leaf.view.dataEngine.controlsEl
-			graphControls.classList.remove("animate", "hide")
-		} else if (!this.app.vault.getConfig('readableLineLength')) {
-			leaf.view.editMode.editorEl.classList.remove("is-readable-line-width")
+			graphControls = (leaf.view as any).dataEngine?.controlsEl;
+			if (graphControls) { graphControls.classList.remove("animate", "hide") }
+		} else if (!(this.app.vault as any).getConfig?.('readableLineLength')) {
+			(leaf.view as any).editMode?.editorEl.classList.remove("is-readable-line-width")
 		}
 
-		viewEl.classList.remove("vignette-linear", "vignette-radial", "animate", "noscroll")
-		header.classList.remove("animate", "hide")
+		viewEl.classList.remove("vignette-linear", "vignette-radial", "animate", "noscroll");
+		header.classList.remove("animate", "hide");
 	}
 }
 
@@ -120,13 +122,11 @@ class ProzenSettingTab extends PluginSettingTab {
 
 	display(): void {
 		const {containerEl} = this;
-
 		containerEl.empty();
 
 		this.containerEl.createEl("h3", {
 			text: "Vignette",
 		})
-
 // VIGNETTE OPACITY SETTING
 		let vignetteOpacityNumber: HTMLDivElement;
 		new Setting(containerEl)
@@ -146,7 +146,6 @@ class ProzenSettingTab extends PluginSettingTab {
 					el.style.textAlign = "right";
 					el.innerText = " " + this.plugin.settings.vignetteOpacity.toString();
 				});
-
 // VIGNETTE SCALE LINEAR SETTING
 		let vignetteScaleLinearNumber: HTMLDivElement;
 		new Setting(containerEl)
@@ -204,7 +203,6 @@ class ProzenSettingTab extends PluginSettingTab {
 		this.containerEl.createEl("h3", {
 			text: "Element Toggles",
 		})
-
 // SHOW HEADER TOGGLE SETTING
 		new Setting(containerEl)
 			.setName("Show header")
@@ -242,7 +240,6 @@ class ProzenSettingTab extends PluginSettingTab {
 		this.containerEl.createEl("h3", {
 			text: "Misc",
 		})
-
 // FORCE READABLE SETTING
 		new Setting(containerEl)
 			.setName("Force content centering")
@@ -255,5 +252,4 @@ class ProzenSettingTab extends PluginSettingTab {
 			})
 		);
 	}
-
 }
