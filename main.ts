@@ -9,6 +9,7 @@ interface PluginSettings {
 	vignetteOpacity: number,
 	vignetteScaleLinear: number,
 	vignetteScaleRadial: number,
+	textScale: number,
 }
 
 const DEFAULT_SETTINGS: PluginSettings = {
@@ -20,10 +21,12 @@ const DEFAULT_SETTINGS: PluginSettings = {
 	vignetteOpacity: 0.75,
 	vignetteScaleLinear: 20,
 	vignetteScaleRadial: 75,
+	textScale: 1,
 }
 
 export default class Prozen extends Plugin {
 	settings: PluginSettings;
+	originalFontSize: string = '';
 
 	async onload() {
 		await this.loadSettings();
@@ -92,6 +95,10 @@ export default class Prozen extends Plugin {
 		if (!isGraph && this.settings.forceReadable) { 
 			(leaf.view as any).editMode.editorEl.classList.add("is-readable-line-width") 
 		}
+
+		if (this.settings.textScale && this.settings.textScale !== 1) {
+			this.applyTextScaling(viewEl, this.settings.textScale);
+		}
 	}
 
 	removeStyles(leaf: WorkspaceLeaf) {
@@ -107,8 +114,49 @@ export default class Prozen extends Plugin {
 			(leaf.view as any).editMode?.editorEl.classList.remove("is-readable-line-width")
 		}
 
+		this.removeTextScaling(viewEl);
+
 		viewEl.classList.remove("vignette-linear", "vignette-radial", "animate", "noscroll");
 		header.classList.remove("animate", "hide");
+	}
+
+	applyTextScaling(element: HTMLElement, scale: number) {
+		const computedStyle = window.getComputedStyle(element);
+		this.originalFontSize = computedStyle.fontSize;
+
+		element.style.fontSize = `${parseFloat(this.originalFontSize) * scale}px`;
+		const textSelectors = [
+			'.cm-editor .cm-content',
+			'.cm-editor .cm-line',
+			'.cm-gutter.cm-lineNumbers',
+			'.markdown-rendered',
+			'p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6',
+			'li', 'blockquote', 'pre', 'code'
+		];
+
+		textSelectors.forEach(selector => {
+			const elements = element.querySelectorAll(selector);
+			elements.forEach((el: HTMLElement) => {
+				const currentSize = window.getComputedStyle(el).fontSize;
+				el.style.fontSize = `${parseFloat(currentSize) * scale}px`;
+				el.setAttribute('data-zen-scaled', 'true');
+			});
+		});
+
+		element.setAttribute('data-zen-main-scaled', 'true');
+	}
+
+	removeTextScaling(element: HTMLElement) {
+		if (element.hasAttribute('data-zen-main-scaled')) {
+			element.style.fontSize = '';
+			element.removeAttribute('data-zen-main-scaled');
+		}
+
+		const scaledElements = element.querySelectorAll('[data-zen-scaled="true"]');
+		scaledElements.forEach((el: HTMLElement) => {
+			el.style.fontSize = '';
+			el.removeAttribute('data-zen-scaled');
+		});
 	}
 }
 
@@ -199,6 +247,29 @@ class ProzenSettingTab extends PluginSettingTab {
 					this.plugin.settings.animationDuration = Number(value)
 					await this.plugin.saveSettings();
 				}));
+
+		this.containerEl.createEl("h3", {
+			text: "Text Scaling",
+		})
+// TEXT SCALE SETTING
+		let textScaleNumber: HTMLDivElement;
+		new Setting(containerEl)
+			.setName("Text scale")
+			.setDesc("Font size multiplier for text content in Zen mode. This scales the actual font size rather than using visual zoom.")
+			.addSlider(slider => slider
+				.setLimits(0.5, 2, 0.05)
+				.setValue(this.plugin.settings.textScale)
+				.onChange(async (value) => {
+					textScaleNumber.innerText = " " + value.toFixed(1) + "x";
+					this.plugin.settings.textScale = value;
+					await this.plugin.saveSettings();
+				}))
+			.settingEl.createDiv("", (el: HTMLDivElement) => {
+				textScaleNumber = el;
+				el.style.minWidth = "3.0em";
+				el.style.textAlign = "right";
+				el.innerText = " " + this.plugin.settings.textScale.toFixed(1) + "x";
+			});
 
 		this.containerEl.createEl("h3", {
 			text: "Element Toggles",
