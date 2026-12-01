@@ -47,7 +47,7 @@ export default class Prozen extends Plugin {
 
 	fullscreenMode() {
 		// Use ItemView for multiple view types (previously it was only MarkdownView)
-		const leaf = this.app.workspace.getActiveViewOfType(ItemView).leaf;
+		const leaf = this.app.workspace.getActiveViewOfType(ItemView)?.leaf;
 		if (!leaf) return;
 		// Don't trigger fullscreen mode when current leaf is empty.
 		if(leaf.view.getViewType() === "empty") return;
