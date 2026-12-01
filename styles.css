@@ -5,6 +5,15 @@
 	--vignette-scale-radial: 50%;
 }
 
+.prozen-active .prozen-leaf {
+	/* Black base, so translucent themes don't show the workspace through */
+	background-color: #000;
+	background-image: linear-gradient(var(--background-primary), var(--background-primary));
+	inset: 0;
+	position: fixed !important;
+	z-index: calc(var(--layer-popover) - 1);
+}
+
 .noscroll ::-webkit-scrollbar-thumb{
 	visibility: hidden;
 }
