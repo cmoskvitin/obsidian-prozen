@@ -47,7 +47,7 @@ export default class Prozen extends Plugin {
 
 	fullscreenMode() {
 		// Use ItemView for multiple view types (previously it was only MarkdownView)
-		const leaf = this.app.workspace.getActiveViewOfType(ItemView).leaf;
+		const leaf = this.app.workspace.getActiveViewOfType(ItemView)?.leaf;
 		if (!leaf) return;
 		// Don't trigger fullscreen mode when current leaf is empty.
 		if(leaf.view.getViewType() === "empty") return;
@@ -58,20 +58,26 @@ export default class Prozen extends Plugin {
 		root.style.setProperty('--vignette-scale-linear', this.settings.vignetteScaleLinear + '%')
 		root.style.setProperty('--vignette-scale-radial', this.settings.vignetteScaleRadial + '%')
 		
-		const containerEl = leaf.containerEl;
-
-		if (!document.fullscreenElement){
-			containerEl.requestFullscreen();
-			this.addStyles(leaf)
-		} else {
+		if (document.fullscreenElement) {
 			document.exitFullscreen();
-			this.removeStyles(leaf)
+			return;
 		}
-		containerEl.onfullscreenchange = () => {
-			if (!document.fullscreenElement){
-				this.removeStyles(leaf)
-			}
-		}
+
+		// Fullscreen the body instead of the leaf, so popups attached to the body stay visible
+		const containerEl = leaf.containerEl;
+		const onFullscreenChange = () => {
+			if (document.fullscreenElement) return;
+			document.removeEventListener("fullscreenchange", onFullscreenChange);
+			containerEl.classList.remove("prozen-leaf");
+			document.body.classList.remove("prozen-active");
+			this.removeStyles(leaf);
+		};
+		document.addEventListener("fullscreenchange", onFullscreenChange);
+
+		containerEl.classList.add("prozen-leaf");
+		document.body.classList.add("prozen-active");
+		document.body.requestFullscreen();
+		this.addStyles(leaf);
 	}
 
 	addStyles(leaf: WorkspaceLeaf) {
